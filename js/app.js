@@ -757,6 +757,11 @@
   function onPointerUp(e) {
     if (drag.pending && e.pointerId !== drag.pending.pointerId) return;
     if (!drag.active) { endDrag(); return; }
+    // Browsers batch fast pointer moves, so the last move can arrive late or not at all.
+    // Place the card where the pointer was actually released.
+    drag.pending.x = e.clientX;
+    drag.pending.y = e.clientY;
+    updateDrag();
     const status = drag.placeholder.parentElement?.closest('.column')?.dataset.status;
     let next = drag.placeholder.nextElementSibling;
     while (next && !(next.classList.contains('card') && !next.classList.contains('is-dragging'))) next = next.nextElementSibling;
