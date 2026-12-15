@@ -47,6 +47,11 @@ Tests run against a fixed date and time zone, so deadline results are the same o
 day. Retries are off: a flaky test is a bug to fix. Failed runs upload a Playwright
 report with traces and screenshots.
 
+The workflow can also be started by hand with a **stress test** setting that runs every
+browser test many times over, to flush out flaky behaviour. That's how a real bug was
+found: browsers batch fast pointer moves, so a quick drop could land one slot off.
+The fix places the card where the pointer is released.
+
 Run them yourself (Node 20 or newer):
 
 ```
