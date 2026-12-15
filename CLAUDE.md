@@ -14,8 +14,8 @@ Pages. Read this file fully before making changes.
 - **Sample data:** two clearly labelled sample projects with fictional first names.
 - **Brand colors:** indigo `#5b4cdb`, ink `#1b1d2a`, paper `#f3f2ee`
 - **Fonts:** Space Grotesk (headings), Inter (body)
-- **Links:** Beach Day https://nokulungah.github.io/beach-day/, portfolio
-  https://nokulungah.github.io/qa-engineer-portfolio/
+- **Links:** footer links only to this repo. Do not link other projects (Beach Day,
+  the portfolio) from this site.
 - **Don't** mention AI tooling in the site copy.
 
 ## Tech rules
