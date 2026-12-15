@@ -13,15 +13,15 @@ test('fits the screen with no sideways page scroll, and shows touch help', async
 test('press and hold, then drag, moves a card to another column', async ({ page }) => {
   const { ghostDuringDrag } = await touchDrag(page, 'Write homepage copy', 'doing');
   expect(ghostDuringDrag).toBe(true);
-  expect(await titlesIn(page, 'doing')).toContain('Write homepage copy');
+  await expect.poll(() => titlesIn(page, 'doing')).toContain('Write homepage copy');
   await page.reload();
-  expect(await titlesIn(page, 'doing')).toContain('Write homepage copy');
+  await expect.poll(() => titlesIn(page, 'doing')).toContain('Write homepage copy');
 });
 
 test('a quick swipe is treated as scrolling, not dragging', async ({ page }) => {
   const { ghostDuringDrag } = await touchDrag(page, 'Write homepage copy', 'doing', { moveEarly: true });
   expect(ghostDuringDrag).toBe(false);
-  expect(await titlesIn(page, 'todo')).toContain('Write homepage copy');
+  await expect.poll(() => titlesIn(page, 'todo')).toContain('Write homepage copy');
 });
 
 test('a tap opens the editor, which fits on screen', async ({ page }) => {

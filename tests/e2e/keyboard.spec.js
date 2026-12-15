@@ -5,24 +5,24 @@ test.beforeEach(async ({ page }) => { await openBoard(page); });
 test('Shift + Left/Right moves a card between columns and keeps focus on it', async ({ page }) => {
   await cardByTitle(page, 'Set up analytics').focus();
   await page.keyboard.press('Shift+ArrowRight');
-  expect(await titlesIn(page, 'doing')).toEqual(['Fix mobile menu focus trap', 'Design pricing section', 'Set up analytics']);
+  await expect.poll(() => titlesIn(page, 'doing')).toEqual(['Fix mobile menu focus trap', 'Design pricing section', 'Set up analytics']);
   await expect(toast(page)).toHaveText('Moved "Set up analytics" to In progress');
   await expect(cardByTitle(page, 'Set up analytics')).toBeFocused();
 
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft'); // already in the first column: nothing happens
-  expect(await titlesIn(page, 'todo')).toContain('Set up analytics');
+  await expect.poll(() => titlesIn(page, 'todo')).toContain('Set up analytics');
   await expect(cardByTitle(page, 'Set up analytics')).toBeFocused();
 });
 
 test('Shift + Up/Down reorders within a column', async ({ page }) => {
   await cardByTitle(page, 'Set up analytics').focus();
   await page.keyboard.press('Shift+ArrowUp');
-  expect(await titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Set up analytics', 'Collect client logos']);
+  await expect.poll(() => titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Set up analytics', 'Collect client logos']);
   await page.keyboard.press('Shift+ArrowUp');
-  expect(await titlesIn(page, 'todo')).toEqual(['Set up analytics', 'Write homepage copy', 'Collect client logos']);
+  await expect.poll(() => titlesIn(page, 'todo')).toEqual(['Set up analytics', 'Write homepage copy', 'Collect client logos']);
   await page.keyboard.press('Shift+ArrowDown');
-  expect(await titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Set up analytics', 'Collect client logos']);
+  await expect.poll(() => titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Set up analytics', 'Collect client logos']);
   await expect(cardByTitle(page, 'Set up analytics')).toBeFocused();
 });
 

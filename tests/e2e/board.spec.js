@@ -32,7 +32,7 @@ test('creates a task from a column', async ({ page }) => {
   await expect(dialog).toBeHidden();
   await expect(cardByTitle(page, 'Write release notes'))
     .toHaveAttribute('aria-label', 'Write release notes, High priority, due in 2 days, assigned to Lindiwe');
-  expect(await titlesIn(page, 'review')).toEqual(['Compress hero images', 'Write release notes']);
+  await expect.poll(() => titlesIn(page, 'review')).toEqual(['Compress hero images', 'Write release notes']);
   await expect(page.locator('#filter-assignee option', { hasText: 'Lindiwe' })).toHaveCount(1);
   await expect(page.locator('#stat-total')).toHaveText('9');
 });
@@ -54,8 +54,8 @@ test('edits a task, moves it with the status field and returns focus to it', asy
   await dialog.getByLabel('Status').selectOption('done');
   await dialog.getByRole('button', { name: 'Save task' }).click();
 
-  expect(await titlesIn(page, 'done')).toContain('Set up privacy-friendly analytics');
-  expect(await titlesIn(page, 'todo')).not.toContain('Set up analytics');
+  await expect.poll(() => titlesIn(page, 'done')).toContain('Set up privacy-friendly analytics');
+  await expect.poll(() => titlesIn(page, 'todo')).not.toContain('Set up analytics');
   await expect(cardByTitle(page, 'Set up privacy-friendly analytics')).toBeFocused();
   await expect(page.locator('#stat-done')).toHaveText('38%');
 });
@@ -67,7 +67,7 @@ test('deletes a task and can undo it', async ({ page }) => {
   await expect(toast(page)).toContainText('Deleted "Collect client logos"');
 
   await toast(page).getByRole('button', { name: 'Undo' }).click();
-  expect(await titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Collect client logos', 'Set up analytics']);
+  await expect.poll(() => titlesIn(page, 'todo')).toEqual(['Write homepage copy', 'Collect client logos', 'Set up analytics']);
 });
 
 test('treats typed HTML as plain text', async ({ page }) => {
