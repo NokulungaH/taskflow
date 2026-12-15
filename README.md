@@ -1,46 +1,35 @@
-# Prospect demo site starter
+# TaskFlow
 
-A plain HTML/CSS/JS template for building concept websites for potential clients
-and hosting them on GitHub Pages. There's no build step, so it works as-is.
+A mini project management board: create projects, assign tasks, drag cards between
+Kanban columns, set priorities and track deadlines.
 
-## Structure
+Live: https://nokulungah.github.io/taskflow/
 
-```
-index.html        One-page site: hero, services, about, gallery, reviews, visit, contact
-css/styles.css    All styling. Re-theme via the variables at the top
-js/main.js        Mobile menu and scroll-reveal
-assets/           Favicon; put images in assets/img/
-CLAUDE.md         Instructions Claude Code reads at the start of every session
-robots.txt        Blocks search engines while it's a demo
-.nojekyll         Tells GitHub Pages to serve files untouched
-```
+## Features
 
-## New prospect in 5 steps
+- **Projects:** create, rename, recolour and delete; switch with tabs that show open
+  task counts.
+- **Kanban board:** To do, In progress, Review and Done columns.
+- **Drag and drop** with mouse, pen and touch (press and hold on a phone), including
+  auto-scroll near edges, a drop placeholder, and Escape to cancel. Built on pointer
+  events, with no library.
+- **Keyboard moves:** Shift + ←/→ changes column, Shift + ↑/↓ reorders, Enter edits,
+  Delete removes.
+- **Tasks:** title, description, assignee, priority (urgent to low) and due date.
+- **Deadlines:** overdue, due today, tomorrow and in N days badges; project stats for
+  overdue and due-this-week tasks, with a progress bar.
+- **Filters:** search, assignee and priority.
+- **Undo** for deleted tasks.
+- **Saved in your browser**, synced across open tabs, with JSON export and import that
+  validates the file before replacing anything.
 
-1. **Make the template a GitHub template repo (one time):** push this folder to a repo
-   called e.g. `site-starter`, then go to Settings → check **Template repository**.
-2. **Create the prospect's repo:** on the template's page, click **Use this template →
-   Create a new repository** (name it e.g. `joes-bakery-demo`, Public). Clone it to your computer.
-3. **Fill in `CLAUDE.md`:** the "Project facts" section at the top.
-4. **Build with Claude:** open the folder in the Claude desktop app's **Code** tab and ask,
-   e.g. *"Read CLAUDE.md, then turn this template into a site for this business. Pick a
-   palette and fonts that suit them."* Then iterate. Finish with *"commit and push"*.
-5. **Publish:** in the repo on GitHub go to Settings → Pages → Source: *Deploy from a
-   branch*, Branch: `main` / `(root)` → Save. After a minute it's live at
-   `https://YOUR-USERNAME.github.io/joes-bakery-demo/`.
+## Tech
 
-## Preview locally
+Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
+Card ordering uses fractional indexes, so a move only updates the card that moved.
 
-Open `index.html` in a browser, or run a tiny server from the folder:
+## Run locally
 
-```
-python3 -m http.server 8000
-```
+Open `index.html` in a browser, or serve the folder with any static server.
 
-then visit http://localhost:8000.
-
-## When a client signs
-
-Follow the **Going live** checklist at the bottom of `CLAUDE.md` (remove the demo
-banner and `noindex`, swap placeholders for real content, and connect a domain or move
-to Netlify / Vercel / Cloudflare Pages).
+Built by Nokulunga Hlongwa, Durban.
