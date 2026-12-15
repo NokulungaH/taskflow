@@ -1,0 +1,16 @@
+{
+  "name": "taskflow",
+  "private": true,
+  "description": "TaskFlow: a mini project management board. The site itself has no build step; these packages are only for testing.",
+  "scripts": {
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "playwright test",
+    "serve": "http-server -p 4173 -c-1 -s ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.1",
+    "@playwright/test": "1.49.1",
+    "http-server": "14.1.1"
+  }
+}
