@@ -1,190 +1,190 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-ZA">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Business Name | Tagline</title>
-  <meta name="description" content="One-sentence description of the business and where it serves.">
+  <title>TaskFlow | Mini project management board</title>
+  <meta name="description" content="TaskFlow: create projects, assign tasks, drag cards between Kanban columns, set priorities and track deadlines. Runs in your browser.">
 
-  <!-- DEMO ONLY: keeps the concept site out of search engines. Remove when going live. -->
+  <!-- Kept out of search engines for now. Remove when the owner wants it public. -->
   <meta name="robots" content="noindex, nofollow">
 
-  <meta property="og:title" content="Business Name">
-  <meta property="og:description" content="One-sentence description of the business.">
+  <meta property="og:title" content="TaskFlow: mini project management board">
+  <meta property="og:description" content="Projects, Kanban columns with drag and drop, priorities and deadlines.">
   <meta property="og:type" content="website">
+  <meta name="theme-color" content="#5b4cdb">
 
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#board">Skip to board</a>
 
-  <!-- DEMO ONLY: remove when the client signs -->
-  <div class="demo-banner" role="note">
-    Concept preview designed for Business Name. Not the official site.
-  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="logo" href="./" aria-label="TaskFlow home">
+        <svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="7" height="22" rx="2"/><rect x="12.5" y="5" width="7" height="14" rx="2"/><rect x="22" y="5" width="7" height="9" rx="2"/></svg>
+        TaskFlow
+      </a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="logo" href="#top" aria-label="Business Name home">Business&nbsp;Name</a>
-
-      <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">
-        <span class="nav-toggle-bar" aria-hidden="true"></span>
-        <span class="visually-hidden">Menu</span>
-      </button>
-
-      <nav id="site-nav" class="site-nav" aria-label="Main">
-        <ul>
-          <li><a href="#services">Services</a></li>
-          <li><a href="#about">About</a></li>
-          <li><a href="#gallery">Work</a></li>
-          <li><a href="#visit">Visit</a></li>
-          <li><a class="btn btn-small" href="#contact">Get in touch</a></li>
-        </ul>
+      <nav class="project-tabs" aria-label="Projects">
+        <ul id="project-tabs"><!-- filled by js --></ul>
+        <button type="button" class="btn btn-ghost btn-small" id="new-project-btn">+ New project</button>
       </nav>
     </div>
   </header>
 
-  <main id="main">
-    <!-- HERO -->
-    <section class="hero" id="top">
-      <div class="container hero-inner">
-        <div class="hero-text">
-          <p class="eyebrow">City, Region</p>
-          <h1>A clear promise about what this business does best.</h1>
-          <p class="lead">One or two sentences that say who it's for and why they should choose it.</p>
-          <div class="hero-actions">
-            <a class="btn" href="#contact">Primary action</a>
-            <a class="btn btn-ghost" href="#services">See services</a>
+  <main id="main" class="app">
+    <section class="project-head" aria-labelledby="project-title">
+      <div class="project-title-row">
+        <span class="project-dot" id="project-dot" aria-hidden="true"></span>
+        <h1 id="project-title">Loading…</h1>
+        <details class="menu" id="project-menu">
+          <summary class="btn btn-ghost btn-small"><span aria-hidden="true">⋯</span><span class="visually-hidden">Project options</span></summary>
+          <div class="menu-panel">
+            <button type="button" data-action="rename">Rename or recolour</button>
+            <button type="button" data-action="export">Export backup (JSON)</button>
+            <button type="button" data-action="import">Import backup</button>
+            <button type="button" data-action="reset">Reset to sample data</button>
+            <button type="button" data-action="delete" class="danger">Delete project</button>
           </div>
-        </div>
-        <div class="hero-media">
-          <div class="placeholder-img" role="img" aria-label="Hero image placeholder">Hero image</div>
-        </div>
+        </details>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
+
+      <dl class="stats">
+        <div><dt>Tasks</dt><dd id="stat-total">0</dd></div>
+        <div><dt>Done</dt><dd id="stat-done">0%</dd></div>
+        <div class="stat-overdue"><dt>Overdue</dt><dd id="stat-overdue">0</dd></div>
+        <div><dt>Due in 7 days</dt><dd id="stat-week">0</dd></div>
+      </dl>
+      <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
     </section>
 
-    <!-- SERVICES -->
-    <section class="section" id="services">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">What we do</p>
-          <h2>Services</h2>
-        </div>
-        <ul class="card-grid">
-          <li class="card reveal">
-            <h3>Service one</h3>
-            <p>Short, benefit-led description of this service.</p>
-          </li>
-          <li class="card reveal">
-            <h3>Service two</h3>
-            <p>Short, benefit-led description of this service.</p>
-          </li>
-          <li class="card reveal">
-            <h3>Service three</h3>
-            <p>Short, benefit-led description of this service.</p>
-          </li>
-        </ul>
-      </div>
-    </section>
+    <form class="filters" id="filters" role="search" aria-label="Filter tasks">
+      <label class="field field-search">
+        <span class="visually-hidden">Search tasks</span>
+        <input type="search" id="filter-search" placeholder="Search tasks…" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Assignee</span>
+        <select id="filter-assignee"><option value="">Everyone</option></select>
+      </label>
+      <label class="field">
+        <span>Priority</span>
+        <select id="filter-priority">
+          <option value="">Any</option>
+          <option value="urgent">Urgent</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <button type="reset" class="btn btn-ghost btn-small" id="filter-clear">Clear</button>
+    </form>
 
-    <!-- ABOUT -->
-    <section class="section section-alt" id="about">
-      <div class="container split">
-        <div class="placeholder-img reveal" role="img" aria-label="About image placeholder">About image</div>
-        <div class="reveal">
-          <p class="eyebrow">Our story</p>
-          <h2>About Business Name</h2>
-          <p>Use real, public information about the business: how it started, what makes it different, who runs it. Don't invent details.</p>
-          <p>A second short paragraph on values, approach or community.</p>
-        </div>
-      </div>
-    </section>
+    <p class="kbd-help" id="kbd-help">
+      <span class="touch-only">Press and hold a card, then drag it to another column. Tap a card to edit it.</span>
+      <span class="pointer-only">Drag cards between columns. With a keyboard, focus a card and use
+      <kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> to change column, <kbd>Shift</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> to reorder,
+      <kbd>Enter</kbd> to edit and <kbd>Delete</kbd> to remove.</span>
+    </p>
 
-    <!-- GALLERY -->
-    <section class="section" id="gallery">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Recent work</p>
-          <h2>Gallery</h2>
-        </div>
-        <div class="gallery">
-          <div class="placeholder-img reveal" role="img" aria-label="Gallery image placeholder">Image</div>
-          <div class="placeholder-img reveal" role="img" aria-label="Gallery image placeholder">Image</div>
-          <div class="placeholder-img reveal" role="img" aria-label="Gallery image placeholder">Image</div>
-          <div class="placeholder-img reveal" role="img" aria-label="Gallery image placeholder">Image</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- REVIEWS: real, public reviews only -->
-    <section class="section section-alt" id="reviews">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Kind words</p>
-          <h2>What customers say</h2>
-        </div>
-        <div class="card-grid">
-          <blockquote class="card quote reveal">
-            <p>[Real customer review goes here, with permission or from a public source]</p>
-            <footer>[Name, source]</footer>
-          </blockquote>
-          <blockquote class="card quote reveal">
-            <p>[Real customer review goes here, with permission or from a public source]</p>
-            <footer>[Name, source]</footer>
-          </blockquote>
-        </div>
-      </div>
-    </section>
-
-    <!-- VISIT -->
-    <section class="section" id="visit">
-      <div class="container split">
-        <div class="reveal">
-          <p class="eyebrow">Find us</p>
-          <h2>Visit</h2>
-          <address>
-            123 Street Name<br>
-            City, Postcode
-          </address>
-          <table class="hours">
-            <caption class="visually-hidden">Opening hours</caption>
-            <tbody>
-              <tr><th scope="row">Mon–Fri</th><td>9:00 – 17:00</td></tr>
-              <tr><th scope="row">Saturday</th><td>10:00 – 14:00</td></tr>
-              <tr><th scope="row">Sunday</th><td>Closed</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="placeholder-img map reveal" role="img" aria-label="Map placeholder">Map</div>
-      </div>
-    </section>
-
-    <!-- CONTACT -->
-    <section class="section cta" id="contact">
-      <div class="container cta-inner reveal">
-        <h2>Ready to get started?</h2>
-        <p>Call or email and we'll get back to you within one working day.</p>
-        <div class="hero-actions">
-          <a class="btn btn-light" href="tel:+10000000000">Call 000 000 0000</a>
-          <a class="btn btn-ghost-light" href="mailto:hello@example.com">hello@example.com</a>
-        </div>
-      </div>
-    </section>
+    <div class="board" id="board" tabindex="-1"><!-- columns filled by js --></div>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <p>&copy; <span id="year"></span> Business Name</p>
-      <p class="muted">Concept site by Your Name</p>
-    </div>
+    <p>&copy; <span id="year"></span> Built by Nokulunga Hlongwa · Your tasks are stored only in this browser.</p>
+    <p><a href="https://github.com/NokulungaH/taskflow">View the code</a> · <a href="https://nokulungah.github.io/beach-day/">Beach Day</a> · <a href="https://nokulungah.github.io/qa-engineer-portfolio/">Portfolio</a></p>
   </footer>
 
-  <script src="js/main.js" defer></script>
+  <!-- Task editor -->
+  <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+    <form method="dialog" id="task-form" class="dialog-form">
+      <h2 id="task-dialog-title">New task</h2>
+      <label class="field">
+        <span>Title <abbr title="required" aria-hidden="true">*</abbr></span>
+        <input name="title" required maxlength="140" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Description</span>
+        <textarea name="description" rows="3" maxlength="2000"></textarea>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Status</span>
+          <select name="status"></select>
+        </label>
+        <label class="field">
+          <span>Priority</span>
+          <select name="priority">
+            <option value="urgent">Urgent</option>
+            <option value="high">High</option>
+            <option value="medium" selected>Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">
+          <span>Assignee</span>
+          <input name="assignee" list="people" maxlength="40" autocomplete="off" placeholder="Unassigned">
+          <datalist id="people"></datalist>
+        </label>
+        <label class="field">
+          <span>Due date</span>
+          <input name="due" type="date">
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-danger btn-small" id="task-delete">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" value="cancel" data-close>Cancel</button>
+        <button type="submit" class="btn" value="save">Save task</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Project editor -->
+  <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+    <form method="dialog" id="project-form" class="dialog-form">
+      <h2 id="project-dialog-title">New project</h2>
+      <label class="field">
+        <span>Project name <abbr title="required" aria-hidden="true">*</abbr></span>
+        <input name="name" required maxlength="60" autocomplete="off">
+      </label>
+      <fieldset class="swatches">
+        <legend>Colour</legend>
+        <div id="swatches"><!-- filled by js --></div>
+      </fieldset>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn">Save project</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirm -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog" class="dialog-form">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" value="no">Cancel</button>
+        <button class="btn btn-danger" value="yes" id="confirm-yes">Yes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/app.js" defer></script>
 </body>
 </html>
