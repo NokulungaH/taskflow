@@ -20,20 +20,34 @@ Pages. Read this file fully before making changes.
 
 ## Tech rules
 
-- Plain **HTML, CSS and vanilla JavaScript only**. No frameworks, no npm, no build step.
+- Plain **HTML, CSS and vanilla JavaScript only** for the site. No frameworks, no build
+  step. `package.json` is for the tests only; the site never loads anything from it.
 - All paths must be **relative**.
-- Theme through the CSS custom properties at the top of `css/styles.css`.
+- Theme through the CSS custom properties at the top of `css/styles.css`. Dark-mode
+  values are repeated in two blocks (`[data-theme="dark"]` and the
+  `prefers-color-scheme` block); change both together.
 - Keep `.nojekyll` in the root.
 - No external dependencies except Google Fonts.
-- Everything lives in `js/app.js`. User text is always rendered with `textContent`
+- `js/core.js` holds pure logic (no DOM) and is loaded by the page and by the unit
+  tests; `js/app.js` is the interface. User text is always rendered with `textContent`
   (never `innerHTML`). Anything loaded from storage or an imported file goes through
-  `normalize()`.
+  `normalize()`; add new fields there with safe defaults so old saved boards still load.
+
+## Tests
+
+- `npm test` runs unit tests (`tests/unit`, Node's test runner) and Playwright tests
+  (`tests/e2e`, desktop + Pixel 7 projects, axe-core accessibility checks).
+- CI: `.github/workflows/ci.yml` runs on every push and pull request. Keep it green.
+- Tests use a fixed date (2026-03-10, Africa/Johannesburg) and fail on any browser
+  console error. No retries: fix flaky tests instead.
+- Add or update tests with every behaviour change.
 - Drag and drop uses pointer events (mouse, pen, touch with long press), not the
   HTML5 drag API, so it works on phones. Keyboard alternative: Shift + arrows.
 
 ## Quality bar
 
-- Mobile-first; check at 375px. Columns scroll sideways with snap on small screens.
+- Mobile-first; check at 375px. Columns scroll sideways with snap on small screens
+  (snap is turned off while dragging so edge auto-scroll works).
 - Accessible: landmarks, one `h1`, visible focus, dialogs via `<dialog>`, keyboard
   moves, status messages in an `aria-live` toast, `prefers-reduced-motion` respected.
 
