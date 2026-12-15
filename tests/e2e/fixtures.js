@@ -37,13 +37,21 @@ async function openMenuItem(page, name) {
 }
 
 // Drag with a real mouse: press, nudge past the drag threshold, glide, release.
-async function mouseDrag(page, source, to, { release = true } = {}) {
+// `target` is { before: 'Card title' } or { status: 'review' }. The drop point is measured
+// again after the glide: grabbing a card near the window edge starts auto-scroll, so a
+// point measured before the drag can be stale by the time the mouse gets there.
+async function mouseDrag(page, source, target, { release = true } = {}) {
+  await source.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const b = await source.boundingBox();
   const sx = b.x + b.width / 2, sy = b.y + Math.min(20, b.height / 2);
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   await page.mouse.move(sx + 12, sy + 12, { steps: 3 });
+  let to = await dropPoint(page, target);
   await page.mouse.move(to.x, to.y, { steps: 15 });
+  await page.waitForTimeout(100); // let any auto-scroll settle
+  to = await dropPoint(page, target);
+  await page.mouse.move(to.x, to.y, { steps: 2 });
   if (release) await page.mouse.up();
 }
 

@@ -48,9 +48,11 @@ day. Retries are off: a flaky test is a bug to fix. Failed runs upload a Playwri
 report with traces and screenshots.
 
 The workflow can also be started by hand with a **stress test** setting that runs every
-browser test many times over, to flush out flaky behaviour. That's how a real bug was
-found: browsers batch fast pointer moves, so a quick drop could land one slot off.
-The fix places the card where the pointer is released.
+browser test many times over, to flush out flaky behaviour. A 10× run caught a drag test
+that failed 6 times in 480: grabbing a card near the bottom of the window started the
+board's auto-scroll, so the test dropped at a spot it had measured before the page moved.
+The test now re-measures its target after moving. The app also places a card where the
+pointer is released, in case the browser skips the last move event.
 
 Run them yourself (Node 20 or newer):
 

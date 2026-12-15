@@ -1,9 +1,9 @@
-const { test, expect, openBoard, cardByTitle, column, titlesIn, toast, mouseDrag, dropPoint } = require('./fixtures');
+const { test, expect, openBoard, cardByTitle, column, titlesIn, toast, mouseDrag } = require('./fixtures');
 
 test.beforeEach(async ({ page }) => { await openBoard(page); });
 
 test('drags a card into another column, before a chosen card, and keeps it after reload', async ({ page }) => {
-  await mouseDrag(page, cardByTitle(page, 'Set up analytics'), await dropPoint(page, { before: 'Design pricing section' }));
+  await mouseDrag(page, cardByTitle(page, 'Set up analytics'), { before: 'Design pricing section' });
 
   const expected = ['Fix mobile menu focus trap', 'Set up analytics', 'Design pricing section'];
   await expect.poll(() => titlesIn(page, 'doing')).toEqual(expected);
@@ -17,18 +17,18 @@ test('drags a card into another column, before a chosen card, and keeps it after
 // Regression: dropping below the last card of a short column used to land in the
 // column the pointer had passed over instead.
 test('dropping low down in a short column still lands in that column', async ({ page }) => {
-  await mouseDrag(page, cardByTitle(page, 'Write homepage copy'), await dropPoint(page, { status: 'review' }));
+  await mouseDrag(page, cardByTitle(page, 'Write homepage copy'), { status: 'review' });
   await expect.poll(() => titlesIn(page, 'review')).toEqual(['Compress hero images', 'Write homepage copy']);
   await expect.poll(() => titlesIn(page, 'doing')).not.toContain('Write homepage copy');
 });
 
 test('reorders cards within a column', async ({ page }) => {
-  await mouseDrag(page, cardByTitle(page, 'Set up analytics'), await dropPoint(page, { before: 'Write homepage copy' }));
+  await mouseDrag(page, cardByTitle(page, 'Set up analytics'), { before: 'Write homepage copy' });
   await expect.poll(() => titlesIn(page, 'todo')).toEqual(['Set up analytics', 'Write homepage copy', 'Collect client logos']);
 });
 
 test('shows a lifted card and highlights the target column while dragging', async ({ page }) => {
-  await mouseDrag(page, cardByTitle(page, 'Collect client logos'), await dropPoint(page, { status: 'done' }), { release: false });
+  await mouseDrag(page, cardByTitle(page, 'Collect client logos'), { status: 'done' }, { release: false });
   await expect(page.locator('.drag-ghost')).toBeVisible();
   await expect(column(page, 'done')).toHaveClass(/is-over/);
   await expect(column(page, 'done').locator('.drop-placeholder')).toHaveCount(1);
@@ -38,7 +38,7 @@ test('shows a lifted card and highlights the target column while dragging', asyn
 });
 
 test('Escape cancels a drag and puts the card back', async ({ page }) => {
-  await mouseDrag(page, cardByTitle(page, 'Collect client logos'), await dropPoint(page, { status: 'done' }), { release: false });
+  await mouseDrag(page, cardByTitle(page, 'Collect client logos'), { status: 'done' }, { release: false });
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(toast(page)).toHaveText('Move cancelled');
