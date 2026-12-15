@@ -1,106 +1,36 @@
-/* TaskFlow: a small Kanban project board. Data lives in localStorage. */
+/* TaskFlow: UI layer. Pure logic lives in js/core.js (window.TaskFlowCore). */
 (() => {
   'use strict';
 
+  const {
+    STATUSES, PRIORITIES, COLORS, LABEL_COLORS, LIMITS,
+    uid, toDateStr, dueInfo, normalize, placeTask, columnOf, matchesFilters,
+    projectStats, subtaskProgress, sampleData,
+  } = window.TaskFlowCore;
+
   const STORAGE_KEY = 'taskflow:v1';
-  const STATUSES = [
-    { id: 'todo', name: 'To do' },
-    { id: 'doing', name: 'In progress' },
-    { id: 'review', name: 'Review' },
-    { id: 'done', name: 'Done' },
-  ];
-  const PRIORITIES = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' };
-  const COLORS = ['#5b4cdb', '#0f8b8d', '#e0712c', '#d6336c', '#2f9e44', '#1c7ed6'];
-  const AVATAR_COLORS = ['#5b4cdb', '#0f8b8d', '#c2410c', '#be185d', '#2f7d32', '#1d4ed8', '#6d28d9', '#a16207'];
+  const THEME_KEY = 'taskflow:theme';
+  const AVATAR_COLORS = ['#5b4cdb', '#0b7275', '#c2410c', '#be185d', '#2f7d32', '#1d4ed8', '#6d28d9', '#a16207'];
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
-  const pad = (n) => String(n).padStart(2, '0');
-
-  /* ---------- Dates (local calendar days) ---------- */
-  const toDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const today = () => toDateStr(new Date());
-  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return toDateStr(d); };
-  const dayNumber = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
-  const daysFromToday = (s) => dayNumber(s) - dayNumber(today());
-  const shortDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-  function dueInfo(task) {
-    if (!task.due) return null;
-    const diff = daysFromToday(task.due);
-    if (task.status === 'done') return { cls: 'due-done', text: shortDate(task.due), long: `done, due date ${shortDate(task.due)}` };
-    if (diff < 0) return { cls: 'due-overdue', text: `Overdue ${-diff}d`, long: `overdue by ${-diff} day${diff === -1 ? '' : 's'}` };
-    if (diff === 0) return { cls: 'due-today', text: 'Due today', long: 'due today' };
-    if (diff === 1) return { cls: 'due-soon', text: 'Tomorrow', long: 'due tomorrow' };
-    if (diff <= 7) return { cls: 'due-soon', text: `In ${diff}d`, long: `due in ${diff} days` };
-    return { cls: 'due-later', text: shortDate(task.due), long: `due ${shortDate(task.due)}` };
+  function make(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
-  /* ---------- Data ---------- */
-  function sampleData() {
-    const web = uid(), home = uid();
-    let order = 0;
-    const t = (projectId, title, status, priority, assignee, dueIn, description = '') => ({
-      id: uid(), projectId, title, description, status, priority, assignee,
-      due: dueIn === null ? null : addDays(dueIn), order: order++, createdAt: Date.now(),
-    });
-    return {
-      version: 1,
-      activeProjectId: web,
-      projects: [
-        { id: web, name: 'Website relaunch (sample)', color: COLORS[0] },
-        { id: home, name: 'Moving house (sample)', color: COLORS[1] },
-      ],
-      tasks: [
-        t(web, 'Write homepage copy', 'todo', 'high', 'Thandi', 3, 'Headline, three benefits and a clear call to action.'),
-        t(web, 'Collect client logos', 'todo', 'low', '', 10),
-        t(web, 'Set up analytics', 'todo', 'medium', 'Sipho', null),
-        t(web, 'Fix mobile menu focus trap', 'doing', 'urgent', 'Ayesha', -1, 'Focus escapes the menu when tabbing past the last link.'),
-        t(web, 'Design pricing section', 'doing', 'high', 'Thandi', 1),
-        t(web, 'Compress hero images', 'review', 'medium', 'Sipho', 0, 'Target under 200 KB each, WebP.'),
-        t(web, 'Choose colour palette', 'done', 'medium', 'Thandi', -4),
-        t(web, 'Agree on sitemap', 'done', 'low', 'Ayesha', -6),
-        t(home, 'Book moving truck', 'todo', 'urgent', 'You', 2),
-        t(home, 'Pack the kitchen', 'doing', 'medium', 'You', 5),
-        t(home, 'Change address with the bank', 'todo', 'low', '', 14),
-      ],
-    };
-  }
-
-  // Accepts anything (localStorage, an imported file) and returns clean data or null.
-  function normalize(raw) {
-    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) return null;
-    const projects = raw.projects
-      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim())
-      .map((p) => ({ id: p.id, name: p.name.trim().slice(0, 60), color: COLORS.includes(p.color) ? p.color : COLORS[0] }));
-    const ids = new Set(projects.map((p) => p.id));
-    const statusIds = STATUSES.map((s) => s.id);
-    const tasks = raw.tasks
-      .filter((x) => x && typeof x.id === 'string' && ids.has(x.projectId) && typeof x.title === 'string' && x.title.trim())
-      .map((x) => ({
-        id: x.id,
-        projectId: x.projectId,
-        title: x.title.trim().slice(0, 140),
-        description: String(x.description ?? '').slice(0, 2000),
-        assignee: String(x.assignee ?? '').trim().slice(0, 40),
-        priority: x.priority in PRIORITIES ? x.priority : 'medium',
-        status: statusIds.includes(x.status) ? x.status : 'todo',
-        due: typeof x.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.due) ? x.due : null,
-        order: Number.isFinite(x.order) ? x.order : 0,
-        createdAt: Number(x.createdAt) || Date.now(),
-      }));
-    if (!projects.length) projects.push({ id: uid(), name: 'My project', color: COLORS[0] });
-    const activeProjectId = ids.has(raw.activeProjectId) ? raw.activeProjectId : projects[0].id;
-    return { version: 1, activeProjectId, projects, tasks };
-  }
-
+  /* ---------- State and storage ---------- */
   function loadState() {
     try {
       const saved = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY)));
       if (saved) return saved;
-    } catch { /* corrupt or blocked storage: fall through to sample data */ }
-    return sampleData();
+    } catch { /* corrupt or blocked storage: fall back to the sample board */ }
+    return sampleData(today());
   }
 
   let state = loadState();
@@ -117,38 +47,40 @@
 
   const activeProject = () => state.projects.find((p) => p.id === state.activeProjectId);
   const projectTasks = (pid = state.activeProjectId) => state.tasks.filter((t) => t.projectId === pid);
-  const columnTasks = (status) => projectTasks().filter((t) => t.status === status).sort((a, b) => a.order - b.order);
   const taskById = (id) => state.tasks.find((t) => t.id === id);
+  const labelById = (id) => state.labels.find((l) => l.id === id);
   const people = () => [...new Set(state.tasks.map((t) => t.assignee).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const move = (task, status, beforeId) => placeTask(state.tasks, task, status, beforeId);
 
-  // Put a task into `status`, just before `beforeId` (or at the end).
-  function placeTask(task, status, beforeId) {
-    const list = columnTasks(status).filter((t) => t.id !== task.id);
-    let idx = beforeId ? list.findIndex((t) => t.id === beforeId) : list.length;
-    if (idx < 0) idx = list.length;
-    const prev = list[idx - 1], next = list[idx];
-    task.status = status;
-    if (prev && next) task.order = (prev.order + next.order) / 2;
-    else if (prev) task.order = prev.order + 1;
-    else if (next) task.order = next.order - 1;
-    else task.order = 0;
-    // Orders get closer with every insert between two cards; spread them out again when needed.
-    if (prev && next && next.order - prev.order < 1e-6) {
-      [...list.slice(0, idx), task, ...list.slice(idx)].forEach((t, i) => { t.order = i; });
-    }
+  /* ---------- Theme ---------- */
+  const THEMES = ['system', 'light', 'dark'];
+  const THEME_UI = { system: ['◐', 'System'], light: ['☀', 'Light'], dark: ['☾', 'Dark'] };
+  const themeBtn = $('#theme-btn');
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    $('.theme-icon', themeBtn).textContent = THEME_UI[theme][0];
+    $('.theme-text', themeBtn).textContent = THEME_UI[theme][1];
+    themeBtn.setAttribute('aria-label', `Theme: ${THEME_UI[theme][1]}. Switch to ${THEME_UI[next][1].toLowerCase()}`);
   }
+  themeBtn.addEventListener('click', () => {
+    const current = document.documentElement.dataset.theme;
+    const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length] || 'system';
+    applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* not saved, still applied */ }
+  });
+  applyTheme(THEMES.includes(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : 'system');
 
   /* ---------- Filters ---------- */
-  const filterEls = { form: $('#filters'), search: $('#filter-search'), assignee: $('#filter-assignee'), priority: $('#filter-priority') };
-  const filtersActive = () => Boolean(filterEls.search.value.trim() || filterEls.assignee.value || filterEls.priority.value);
-  function matches(t) {
-    const q = filterEls.search.value.trim().toLowerCase();
-    if (q && !`${t.title} ${t.description} ${t.assignee}`.toLowerCase().includes(q)) return false;
-    const a = filterEls.assignee.value;
-    if (a === '__none' ? t.assignee : a && t.assignee !== a) return false;
-    if (filterEls.priority.value && t.priority !== filterEls.priority.value) return false;
-    return true;
-  }
+  const filterEls = {
+    form: $('#filters'), search: $('#filter-search'), assignee: $('#filter-assignee'),
+    priority: $('#filter-priority'), label: $('#filter-label'),
+  };
+  const currentFilters = () => ({
+    search: filterEls.search.value, assignee: filterEls.assignee.value,
+    priority: filterEls.priority.value, label: filterEls.label.value,
+  });
+  const filtersActive = () => Object.values(currentFilters()).some((v) => v.trim());
 
   /* ---------- Rendering ---------- */
   function initials(name) {
@@ -160,11 +92,11 @@
     for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return AVATAR_COLORS[h % AVATAR_COLORS.length];
   }
-  function make(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
+  function labelChip(label) {
+    const chip = make('span', 'label-chip');
+    chip.style.setProperty('--label', label.color);
+    chip.append(make('span', 'label-dot'), make('span', '', label.name));
+    return chip;
   }
 
   function renderTabs() {
@@ -178,7 +110,7 @@
       b.setAttribute('aria-current', String(p.id === state.activeProjectId));
       const open = projectTasks(p.id).filter((t) => t.status !== 'done').length;
       b.append(make('span', 'dot'), make('span', '', p.name), make('span', 'count', String(open)));
-      b.setAttribute('aria-label', `${p.name}, ${open} open task${open === 1 ? '' : 's'}`);
+      b.setAttribute('aria-label', `${p.name}, ${plural(open, 'open task')}`);
       li.append(b);
       return li;
     }));
@@ -190,27 +122,25 @@
     document.title = `${p.name} | TaskFlow`;
     $('#project-title').textContent = p.name;
     $('#project-dot').style.setProperty('--dot', p.color);
-    const tasks = projectTasks();
-    const done = tasks.filter((t) => t.status === 'done').length;
-    const open = tasks.filter((t) => t.status !== 'done' && t.due);
-    const overdue = open.filter((t) => daysFromToday(t.due) < 0).length;
-    const week = open.filter((t) => { const d = daysFromToday(t.due); return d >= 0 && d <= 7; }).length;
-    const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-    $('#stat-total').textContent = tasks.length;
-    $('#stat-done').textContent = `${pct}%`;
-    $('#stat-overdue').textContent = overdue;
-    $('#stat-week').textContent = week;
-    $('.stat-overdue').classList.toggle('has-overdue', overdue > 0);
-    $('#progress-bar').style.width = `${pct}%`;
+    const s = projectStats(projectTasks(), today());
+    $('#stat-total').textContent = s.total;
+    $('#stat-done').textContent = `${s.pct}%`;
+    $('#stat-overdue').textContent = s.overdue;
+    $('#stat-week').textContent = s.dueSoon;
+    $('.stat-overdue').classList.toggle('has-overdue', s.overdue > 0);
+    $('#progress-bar').style.width = `${s.pct}%`;
   }
 
-  function renderPeople() {
+  function renderFilterOptions() {
     const list = people();
-    const current = filterEls.assignee.value;
-    const opts = [new Option('Everyone', ''), new Option('Unassigned', '__none'), ...list.map((n) => new Option(n, n))];
-    filterEls.assignee.replaceChildren(...opts);
-    filterEls.assignee.value = current === '__none' || list.includes(current) ? current : '';
+    const a = filterEls.assignee.value;
+    filterEls.assignee.replaceChildren(new Option('Everyone', ''), new Option('Unassigned', '__none'), ...list.map((n) => new Option(n, n)));
+    filterEls.assignee.value = a === '__none' || list.includes(a) ? a : '';
     $('#people').replaceChildren(...list.map((n) => new Option(n)));
+
+    const l = filterEls.label.value;
+    filterEls.label.replaceChildren(new Option('Any', ''), ...state.labels.map((x) => new Option(x.name, x.id)));
+    filterEls.label.value = labelById(l) ? l : '';
   }
 
   function cardFor(t) {
@@ -222,24 +152,44 @@
 
     const top = make('div', 'card-top');
     top.append(make('span', `pill pill-${t.priority}`, PRIORITIES[t.priority]));
-    const due = dueInfo(t);
-    if (due) top.append(make('span', `pill ${due.cls}`, due.text));
+    const due = dueInfo(t, today());
+    if (due) top.append(make('span', `pill due-${due.kind}`, due.text));
     li.append(top, make('h3', 'card-title', t.title));
     if (t.description) li.append(make('p', 'card-desc', t.description));
+
+    const labels = t.labels.map(labelById).filter(Boolean);
+    if (labels.length) {
+      const row = make('div', 'card-labels');
+      row.append(...labels.map(labelChip));
+      li.append(row);
+    }
 
     const foot = make('div', 'card-foot');
     const av = make('span', t.assignee ? 'avatar' : 'avatar avatar-none', t.assignee ? initials(t.assignee) : '?');
     av.setAttribute('aria-hidden', 'true');
     if (t.assignee) av.style.setProperty('--avatar', avatarColor(t.assignee));
-    foot.append(av, make('span', '', t.assignee || 'Unassigned'));
+    foot.append(av, make('span', 'card-assignee', t.assignee || 'Unassigned'));
+    const prog = subtaskProgress(t);
+    if (prog.total) {
+      const st = make('span', `subtask-pill${prog.done === prog.total ? ' is-complete' : ''}`, `☑ ${prog.done}/${prog.total}`);
+      st.setAttribute('aria-hidden', 'true');
+      foot.append(st);
+    }
     li.append(foot);
 
-    li.setAttribute('aria-label', [t.title, `${PRIORITIES[t.priority]} priority`, due?.long, t.assignee ? `assigned to ${t.assignee}` : 'unassigned'].filter(Boolean).join(', '));
+    li.setAttribute('aria-label', [
+      t.title,
+      `${PRIORITIES[t.priority]} priority`,
+      due?.long,
+      t.assignee ? `assigned to ${t.assignee}` : 'unassigned',
+      labels.length ? `labels: ${labels.map((l) => l.name).join(', ')}` : null,
+      prog.total ? `${prog.done} of ${plural(prog.total, 'subtask')} done` : null,
+    ].filter(Boolean).join(', '));
     return li;
   }
 
+  const board = $('#board');
   function renderBoard() {
-    const board = $('#board');
     if (!board.children.length) {
       board.append(...STATUSES.map((s) => {
         const col = make('section', 'column');
@@ -260,30 +210,30 @@
         return col;
       }));
     }
+    const filters = currentFilters();
     const filtering = filtersActive();
     STATUSES.forEach((s) => {
       const col = $(`.column[data-status="${s.id}"]`, board);
-      const all = columnTasks(s.id);
-      const shown = all.filter(matches);
+      const all = columnOf(state.tasks, state.activeProjectId, s.id);
+      const shown = all.filter((t) => matchesFilters(t, filters, state.labels));
       $('.column-count', col).textContent = filtering ? `${shown.length}/${all.length}` : String(all.length);
-      const ul = $('.card-list', col);
       const items = shown.map(cardFor);
       if (!items.length) items.push(make('li', 'empty', filtering && all.length ? 'No matching tasks' : 'Nothing here yet'));
-      ul.replaceChildren(...items);
+      $('.card-list', col).replaceChildren(...items);
     });
   }
 
   function render() {
     renderTabs();
     renderHead();
-    renderPeople();
+    renderFilterOptions();
     renderBoard();
   }
 
   function focusCard(id, flash) {
     const card = $(`.card[data-id="${CSS.escape(id)}"]`);
     if (!card) return;
-    card.focus({ preventScroll: false });
+    card.focus();
     card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (flash) { card.classList.remove('just-moved'); void card.offsetWidth; card.classList.add('just-moved'); }
   }
@@ -308,7 +258,7 @@
     setTimeout(() => { if (!toastEl.classList.contains('is-visible')) toastEl.replaceChildren(); }, 300);
   }
 
-  /* ---------- Dialogs ---------- */
+  /* ---------- Dialog helpers ---------- */
   $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 
   const confirmDialog = $('#confirm-dialog');
@@ -323,17 +273,97 @@
     });
   }
 
-  // Task editor
+  /* ---------- Task editor ---------- */
   const taskDialog = $('#task-dialog');
   const taskForm = $('#task-form');
+  const subtaskInput = $('#subtask-input');
+  const labelInput = $('#label-input');
   let editingId = null;
   let returnFocusId = null;
+  let draftSubtasks = [];
+  let draftLabels = new Set();
   taskForm.elements.status.replaceChildren(...STATUSES.map((s) => new Option(s.name, s.id)));
+
+  function renderLabelOptions() {
+    const box = $('#label-options');
+    if (!state.labels.length) { box.replaceChildren(make('p', 'muted-text', 'No labels yet. Add one below.')); return; }
+    box.replaceChildren(...state.labels.map((l) => {
+      const label = make('label', 'label-toggle');
+      const input = make('input');
+      input.type = 'checkbox';
+      input.value = l.id;
+      input.checked = draftLabels.has(l.id);
+      input.addEventListener('change', () => { if (input.checked) draftLabels.add(l.id); else draftLabels.delete(l.id); });
+      label.append(input, labelChip(l));
+      return label;
+    }));
+  }
+
+  function updateSubtaskCount() {
+    const done = draftSubtasks.filter((s) => s.done).length;
+    $('#subtask-count').textContent = draftSubtasks.length ? `(${done}/${draftSubtasks.length})` : '';
+  }
+
+  function renderSubtasks() {
+    updateSubtaskCount();
+    $('#subtask-list').replaceChildren(...draftSubtasks.map((s) => {
+      const li = make('li', 'subtask');
+      const label = make('label');
+      const box = make('input');
+      box.type = 'checkbox';
+      box.checked = s.done;
+      box.addEventListener('change', () => { s.done = box.checked; updateSubtaskCount(); });
+      label.append(box, make('span', 'subtask-text', s.text));
+      const remove = make('button', 'icon-btn', '×');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Remove subtask: ${s.text}`);
+      remove.addEventListener('click', () => {
+        draftSubtasks = draftSubtasks.filter((x) => x !== s);
+        renderSubtasks();
+        subtaskInput.focus();
+      });
+      li.append(label, remove);
+      return li;
+    }));
+  }
+
+  function addSubtask() {
+    const text = subtaskInput.value.trim().slice(0, LIMITS.subtask);
+    if (!text) return;
+    if (draftSubtasks.length >= LIMITS.subtasks) { toast(`A task can have up to ${LIMITS.subtasks} subtasks.`); return; }
+    draftSubtasks.push({ id: uid(), text, done: false });
+    subtaskInput.value = '';
+    renderSubtasks();
+    subtaskInput.focus();
+  }
+  $('#subtask-add').addEventListener('click', addSubtask);
+  subtaskInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSubtask(); } });
+
+  function addLabel() {
+    const name = labelInput.value.trim().slice(0, LIMITS.label);
+    if (!name) return;
+    let label = state.labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    if (!label) {
+      if (state.labels.length >= LIMITS.labels) { toast(`You can have up to ${LIMITS.labels} labels.`); return; }
+      label = { id: uid(), name, color: LABEL_COLORS[state.labels.length % LABEL_COLORS.length] };
+      state.labels.push(label);
+      save();
+      renderFilterOptions();
+    }
+    draftLabels.add(label.id);
+    labelInput.value = '';
+    renderLabelOptions();
+    labelInput.focus();
+  }
+  $('#label-add').addEventListener('click', addLabel);
+  labelInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLabel(); } });
 
   function openTask(id, status = 'todo') {
     const t = id ? taskById(id) : null;
     editingId = t ? t.id : null;
     returnFocusId = editingId;
+    draftSubtasks = (t?.subtasks ?? []).map((s) => ({ ...s }));
+    draftLabels = new Set(t?.labels ?? []);
     $('#task-dialog-title').textContent = t ? 'Edit task' : 'New task';
     const f = taskForm.elements;
     f.title.value = t?.title ?? '';
@@ -342,7 +372,11 @@
     f.priority.value = t?.priority ?? 'medium';
     f.assignee.value = t?.assignee ?? '';
     f.due.value = t?.due ?? '';
+    subtaskInput.value = '';
+    labelInput.value = '';
     $('#task-delete').hidden = !t;
+    renderLabelOptions();
+    renderSubtasks();
     taskDialog.showModal();
     f.title.focus();
   }
@@ -351,22 +385,25 @@
     const f = taskForm.elements;
     const title = f.title.value.trim();
     if (!title) { e.preventDefault(); f.title.value = ''; f.title.reportValidity(); return; }
+    if (subtaskInput.value.trim()) addSubtask(); // don't lose a typed-but-not-added subtask
     const fields = {
-      title: title.slice(0, 140),
-      description: f.description.value.trim().slice(0, 2000),
-      priority: f.priority.value in PRIORITIES ? f.priority.value : 'medium',
-      assignee: f.assignee.value.trim().slice(0, 40),
+      title: title.slice(0, LIMITS.title),
+      description: f.description.value.trim().slice(0, LIMITS.description),
+      priority: Object.hasOwn(PRIORITIES, f.priority.value) ? f.priority.value : 'medium',
+      assignee: f.assignee.value.trim().slice(0, LIMITS.assignee),
       due: /^\d{4}-\d{2}-\d{2}$/.test(f.due.value) ? f.due.value : null,
+      labels: [...draftLabels].filter(labelById),
+      subtasks: draftSubtasks.map((s) => ({ ...s })),
     };
     const status = f.status.value;
     let task = editingId && taskById(editingId);
     if (task) {
       Object.assign(task, fields);
-      if (task.status !== status) placeTask(task, status, null);
+      if (task.status !== status) move(task, status, null);
     } else {
       task = { id: uid(), projectId: state.activeProjectId, ...fields, status, order: 0, createdAt: Date.now() };
       state.tasks.push(task);
-      placeTask(task, status, null);
+      move(task, status, null);
     }
     returnFocusId = task.id;
     save();
@@ -395,6 +432,7 @@
       label: 'Undo',
       run: () => {
         if (!state.projects.some((p) => p.id === task.projectId)) return;
+        task.labels = task.labels.filter(labelById);
         state.tasks.splice(Math.min(index, state.tasks.length), 0, task);
         save();
         render();
@@ -403,7 +441,7 @@
     });
   }
 
-  // Project editor
+  /* ---------- Project editor ---------- */
   const projectDialog = $('#project-dialog');
   const projectForm = $('#project-form');
   let editingProjectId = null;
@@ -436,9 +474,9 @@
     if (!name) { e.preventDefault(); projectForm.elements.name.value = ''; projectForm.elements.name.reportValidity(); return; }
     const color = $('input[name="color"]:checked', projectForm)?.value ?? COLORS[0];
     if (editingProjectId) {
-      Object.assign(state.projects.find((p) => p.id === editingProjectId), { name: name.slice(0, 60), color });
+      Object.assign(state.projects.find((p) => p.id === editingProjectId), { name: name.slice(0, LIMITS.project), color });
     } else {
-      const p = { id: uid(), name: name.slice(0, 60), color };
+      const p = { id: uid(), name: name.slice(0, LIMITS.project), color };
       state.projects.push(p);
       state.activeProjectId = p.id;
       filterEls.form.reset();
@@ -446,6 +484,55 @@
     save();
     render();
     toast(editingProjectId ? 'Project updated' : `Created "${name}"`);
+  });
+
+  /* ---------- Label manager ---------- */
+  const labelsDialog = $('#labels-dialog');
+  const labelsForm = $('#labels-form');
+  let removedLabels = new Set();
+
+  function openLabels() {
+    removedLabels = new Set();
+    const rows = $('#label-rows');
+    if (!state.labels.length) rows.replaceChildren(make('li', 'muted-text', 'No labels yet. Add them from a task.'));
+    else rows.replaceChildren(...state.labels.map((l) => {
+      const li = make('li', 'label-row');
+      li.dataset.id = l.id;
+      const dot = make('span', 'label-dot');
+      dot.style.setProperty('--label', l.color);
+      const input = make('input');
+      input.value = l.name;
+      input.maxLength = LIMITS.label;
+      input.required = true;
+      input.setAttribute('aria-label', `Name for label ${l.name}`);
+      const used = state.tasks.filter((t) => t.labels.includes(l.id)).length;
+      const del = make('button', 'btn btn-ghost btn-small', 'Delete');
+      del.type = 'button';
+      del.setAttribute('aria-label', `Delete label ${l.name} (used on ${plural(used, 'task')})`);
+      del.addEventListener('click', () => {
+        removedLabels.add(l.id);
+        li.remove();
+        $('#label-rows input')?.focus();
+      });
+      li.append(dot, input, make('span', 'label-uses', plural(used, 'task')), del);
+      return li;
+    }));
+    labelsDialog.showModal();
+  }
+
+  labelsForm.addEventListener('submit', () => {
+    $$('.label-row', labelsForm).forEach((row) => {
+      const label = labelById(row.dataset.id);
+      const name = $('input', row).value.trim().slice(0, LIMITS.label);
+      if (label && name) label.name = name;
+    });
+    if (removedLabels.size) {
+      state.labels = state.labels.filter((l) => !removedLabels.has(l.id));
+      state.tasks.forEach((t) => { t.labels = t.labels.filter((id) => !removedLabels.has(id)); });
+    }
+    save();
+    render();
+    toast(removedLabels.size ? `Labels saved, ${plural(removedLabels.size, 'label')} deleted` : 'Labels saved');
   });
 
   /* ---------- Project menu ---------- */
@@ -458,11 +545,12 @@
     if (!action) return;
     menu.open = false;
     if (action === 'rename') openProject(state.activeProjectId);
+    if (action === 'labels') openLabels();
     if (action === 'export') exportData();
     if (action === 'import') $('#import-file').click();
     if (action === 'reset') {
       if (await confirmBox('Reset to sample data?', 'This replaces all your projects and tasks with the sample board. Export a backup first if you want to keep them.', 'Reset')) {
-        state = sampleData();
+        state = sampleData(today());
         filterEls.form.reset();
         save();
         render();
@@ -473,7 +561,7 @@
       const p = activeProject();
       const count = projectTasks().length;
       if (state.projects.length === 1) { toast('You need at least one project. Create another one first.'); return; }
-      if (await confirmBox(`Delete "${p.name}"?`, `This deletes the project and its ${count} task${count === 1 ? '' : 's'}. It can't be undone.`, 'Delete project')) {
+      if (await confirmBox(`Delete "${p.name}"?`, `This deletes the project and its ${plural(count, 'task')}. It can't be undone.`, 'Delete project')) {
         state.tasks = state.tasks.filter((t) => t.projectId !== p.id);
         state.projects = state.projects.filter((x) => x.id !== p.id);
         state.activeProjectId = state.projects[0].id;
@@ -503,8 +591,7 @@
     let data = null;
     try { data = file.size < 5_000_000 ? normalize(JSON.parse(await file.text())) : null; } catch { data = null; }
     if (!data) { toast("That file isn't a TaskFlow backup."); return; }
-    const n = data.tasks.length;
-    if (await confirmBox('Import this backup?', `It has ${data.projects.length} project${data.projects.length === 1 ? '' : 's'} and ${n} task${n === 1 ? '' : 's'}, and will replace everything on your board now.`, 'Import')) {
+    if (await confirmBox('Import this backup?', `It has ${plural(data.projects.length, 'project')} and ${plural(data.tasks.length, 'task')}, and will replace everything on your board now.`, 'Import')) {
       state = data;
       filterEls.form.reset();
       save();
@@ -529,7 +616,6 @@
   filterEls.form.addEventListener('submit', (e) => e.preventDefault());
   filterEls.form.addEventListener('reset', () => setTimeout(renderBoard));
 
-  const board = $('#board');
   board.addEventListener('click', (e) => {
     const add = e.target.closest('.add-task');
     if (add) { openTask(null, add.dataset.status); return; }
@@ -551,13 +637,13 @@
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const next = col + (e.key === 'ArrowRight' ? 1 : -1);
       if (next < 0 || next >= STATUSES.length) return;
-      placeTask(task, STATUSES[next].id, null);
+      move(task, STATUSES[next].id, null);
       announceMove(task);
     } else {
       const visible = $$('.card', card.parentElement).map((c) => c.dataset.id);
       const i = visible.indexOf(task.id);
-      if (e.key === 'ArrowUp' && i > 0) placeTask(task, task.status, visible[i - 1]);
-      else if (e.key === 'ArrowDown' && i < visible.length - 1) placeTask(task, task.status, visible[i + 2] ?? null);
+      if (e.key === 'ArrowUp' && i > 0) move(task, task.status, visible[i - 1]);
+      else if (e.key === 'ArrowDown' && i < visible.length - 1) move(task, task.status, visible[i + 2] ?? null);
       else return;
     }
     save();
@@ -582,7 +668,7 @@
     drag.pending = { card, id: card.dataset.id, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, pointerId: e.pointerId, type: e.pointerType };
     if (e.pointerType !== 'mouse') {
       card.classList.add('is-pressing');
-      drag.timer = setTimeout(() => startDrag(), LONG_PRESS_MS);
+      drag.timer = setTimeout(startDrag, LONG_PRESS_MS);
     }
     document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('pointerup', onPointerUp);
@@ -601,7 +687,7 @@
     if (!drag.active) {
       const dist = Math.hypot(p.x - p.startX, p.y - p.startY);
       if (p.type === 'mouse' && dist > MOUSE_THRESHOLD) startDrag();
-      else if (p.type !== 'mouse' && dist > TOUCH_SLOP) endDrag(); // finger moved before long press: it's a scroll
+      else if (p.type !== 'mouse' && dist > TOUCH_SLOP) endDrag(); // moved before the long press: it's a scroll
       return;
     }
     e.preventDefault();
@@ -658,7 +744,7 @@
     if (!drag.active) return;
     const { x, y } = drag.pending;
     const edge = 60;
-    const speed = (d) => Math.round(Math.max(0, edge - d) / 4);
+    const speed = (d) => Math.min(20, Math.round(Math.max(0, edge - d) / 3));
     const b = board.getBoundingClientRect();
     const dx = speed(x - b.left) ? -speed(x - b.left) : speed(b.right - x);
     const dy = speed(y) ? -speed(y) : speed(window.innerHeight - y);
@@ -671,8 +757,7 @@
   function onPointerUp(e) {
     if (drag.pending && e.pointerId !== drag.pending.pointerId) return;
     if (!drag.active) { endDrag(); return; }
-    const list = drag.placeholder.parentElement;
-    const status = list?.closest('.column')?.dataset.status;
+    const status = drag.placeholder.parentElement?.closest('.column')?.dataset.status;
     let next = drag.placeholder.nextElementSibling;
     while (next && !(next.classList.contains('card') && !next.classList.contains('is-dragging'))) next = next.nextElementSibling;
     const task = taskById(drag.pending.id);
@@ -682,12 +767,11 @@
     drag.suppressClick = true;
     setTimeout(() => { drag.suppressClick = false; }, 0);
     if (!task || !status) { render(); return; }
-    placeTask(task, status, next?.dataset.id ?? null);
+    move(task, status, next?.dataset.id ?? null);
     save();
     render();
     if (status !== from) announceMove(task);
-    const moved = $(`.card[data-id="${CSS.escape(task.id)}"]`);
-    if (moved) { moved.classList.add('just-moved'); }
+    $(`.card[data-id="${CSS.escape(task.id)}"]`)?.classList.add('just-moved');
   }
 
   function onPointerCancel() {
@@ -717,6 +801,7 @@
 
   /* ---------- Keep tabs in sync ---------- */
   window.addEventListener('storage', (e) => {
+    if (e.key === THEME_KEY) { applyTheme(THEMES.includes(e.newValue) ? e.newValue : 'system'); return; }
     if (e.key !== STORAGE_KEY || drag.active) return;
     try {
       const next = normalize(JSON.parse(e.newValue));

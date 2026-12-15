@@ -20,6 +20,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
+  <!-- Apply the saved theme before first paint, so there's no flash of the wrong colours. -->
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('taskflow:theme') || 'system'; }
+    catch (e) { document.documentElement.dataset.theme = 'system'; }
+  </script>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -36,6 +41,10 @@
         <ul id="project-tabs"><!-- filled by js --></ul>
         <button type="button" class="btn btn-ghost btn-small" id="new-project-btn">+ New project</button>
       </nav>
+
+      <button type="button" class="btn btn-ghost btn-small theme-btn" id="theme-btn">
+        <span class="theme-icon" aria-hidden="true"></span><span class="theme-text">Theme</span>
+      </button>
     </div>
   </header>
 
@@ -48,6 +57,7 @@
           <summary class="btn btn-ghost btn-small"><span aria-hidden="true">⋯</span><span class="visually-hidden">Project options</span></summary>
           <div class="menu-panel">
             <button type="button" data-action="rename">Rename or recolour</button>
+            <button type="button" data-action="labels">Manage labels</button>
             <button type="button" data-action="export">Export backup (JSON)</button>
             <button type="button" data-action="import">Import backup</button>
             <button type="button" data-action="reset">Reset to sample data</button>
@@ -84,6 +94,10 @@
           <option value="medium">Medium</option>
           <option value="low">Low</option>
         </select>
+      </label>
+      <label class="field">
+        <span>Label</span>
+        <select id="filter-label"><option value="">Any</option></select>
       </label>
       <button type="reset" class="btn btn-ghost btn-small" id="filter-clear">Clear</button>
     </form>
@@ -141,6 +155,24 @@
           <input name="due" type="date">
         </label>
       </div>
+      <fieldset class="group">
+        <legend>Labels</legend>
+        <div class="label-options" id="label-options"><!-- filled by js --></div>
+        <div class="inline-add">
+          <label class="visually-hidden" for="label-input">New label name</label>
+          <input id="label-input" maxlength="24" placeholder="New label" autocomplete="off">
+          <button type="button" class="btn btn-ghost btn-small" id="label-add">Add label</button>
+        </div>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Subtasks <span class="subtask-count" id="subtask-count"></span></legend>
+        <ul class="subtask-list" id="subtask-list"><!-- filled by js --></ul>
+        <div class="inline-add">
+          <label class="visually-hidden" for="subtask-input">New subtask</label>
+          <input id="subtask-input" maxlength="120" placeholder="Add a subtask" autocomplete="off">
+          <button type="button" class="btn btn-ghost btn-small" id="subtask-add">Add</button>
+        </div>
+      </fieldset>
       <div class="dialog-actions">
         <button type="button" class="btn btn-danger btn-small" id="task-delete">Delete</button>
         <span class="spacer"></span>
@@ -170,6 +202,20 @@
     </form>
   </dialog>
 
+  <!-- Label manager -->
+  <dialog id="labels-dialog" aria-labelledby="labels-dialog-title">
+    <form method="dialog" id="labels-form" class="dialog-form">
+      <h2 id="labels-dialog-title">Manage labels</h2>
+      <p class="muted-text">Labels are shared by all projects. Deleting one removes it from every task.</p>
+      <ul class="label-rows" id="label-rows"><!-- filled by js --></ul>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn">Save labels</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Confirm -->
   <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <form method="dialog" class="dialog-form">
@@ -185,6 +231,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="js/core.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>
