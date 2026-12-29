@@ -28,6 +28,12 @@
   const toDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const dayNumber = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
   const daysBetween = (from, to) => dayNumber(to) - dayNumber(from);
+  // A real calendar day: rejects well-formed but impossible dates such as 2027-02-31.
+  function isDateStr(v) {
+    if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+    const d = new Date(dayNumber(v) * 86400000);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }
   function addDays(dateStr, n) {
     const d = new Date(dayNumber(dateStr) * 86400000);
     d.setUTCDate(d.getUTCDate() + n);
@@ -56,8 +62,9 @@
   function normalize(raw, makeId = uid) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) return null;
 
+    const seenProjects = new Set();
     const projects = raw.projects
-      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim())
+      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim() && !seenProjects.has(p.id) && seenProjects.add(p.id))
       .map((p) => ({ id: p.id, name: cleanText(p.name, LIMITS.project), color: COLORS.includes(p.color) ? p.color : COLORS[0] }));
     if (!projects.length) projects.push({ id: makeId(), name: 'My project', color: COLORS[0] });
     const projectIds = new Set(projects.map((p) => p.id));
@@ -69,17 +76,24 @@
       .map((l) => ({ id: l.id, name: cleanText(l.name, LIMITS.label), color: LABEL_COLORS.includes(l.color) ? l.color : LABEL_COLORS[0] }));
     const labelIds = new Set(labels.map((l) => l.id));
 
+    // Two tasks must never share an id, or editing one would change the other.
+    const seenTasks = new Set();
+    const uniqueTaskId = (id) => {
+      const unique = seenTasks.has(id) ? makeId() : id;
+      seenTasks.add(unique);
+      return unique;
+    };
     const tasks = raw.tasks
       .filter((t) => t && typeof t.id === 'string' && projectIds.has(t.projectId) && typeof t.title === 'string' && t.title.trim())
       .map((t) => ({
-        id: t.id,
+        id: uniqueTaskId(t.id),
         projectId: t.projectId,
         title: cleanText(t.title, LIMITS.title),
         description: String(t.description ?? '').slice(0, LIMITS.description),
         assignee: cleanText(t.assignee, LIMITS.assignee),
         priority: Object.hasOwn(PRIORITIES, t.priority) ? t.priority : 'medium',
         status: STATUS_IDS.includes(t.status) ? t.status : 'todo',
-        due: typeof t.due === 'string' && DATE_RE.test(t.due) ? t.due : null,
+        due: isDateStr(t.due) ? t.due : null,
         order: Number.isFinite(t.order) ? t.order : 0,
         labels: [...new Set((Array.isArray(t.labels) ? t.labels : []).filter((id) => labelIds.has(id)))],
         subtasks: (Array.isArray(t.subtasks) ? t.subtasks : [])
@@ -197,7 +211,7 @@
 
   return {
     STATUSES, PRIORITIES, COLORS, LABEL_COLORS, LIMITS,
-    uid, toDateStr, addDays, daysBetween, shortDate, dueInfo,
+    uid, toDateStr, isDateStr, addDays, daysBetween, shortDate, dueInfo,
     normalize, placeTask, columnOf, matchesFilters, projectStats, subtaskProgress, sampleData,
   };
 });

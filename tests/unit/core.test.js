@@ -156,6 +156,23 @@ describe('normalize', () => {
     assert.equal(t.assignee, '7');
   });
 
+  test('drops impossible due dates', () => {
+    const raw = base();
+    raw.tasks = ['2027-02-31', '2027-13-01', '2027-00-10', '2027-02-28', '2028-02-29'].map((due) => task({ due }));
+    assert.deepEqual(core.normalize(raw, ids).tasks.map((t) => t.due), [null, null, null, '2027-02-28', '2028-02-29']);
+  });
+
+  test('gives repeated task ids a new id and drops repeated projects', () => {
+    const raw = base();
+    raw.projects.push({ id: 'p1', name: 'Copy', color: '#5b4cdb' });
+    raw.tasks = [task({ id: 'same', title: 'First' }), task({ id: 'same', title: 'Second' })];
+    const out = core.normalize(raw, ids);
+    assert.deepEqual(out.projects.map((p) => p.name), ['One']);
+    assert.deepEqual(out.tasks.map((t) => t.title), ['First', 'Second']);
+    assert.equal(out.tasks[0].id, 'same');
+    assert.notEqual(out.tasks[1].id, 'same');
+  });
+
   test('removes unknown and duplicate label ids', () => {
     const raw = base();
     raw.tasks[0].labels = ['l1', 'l1', 'ghost', 5];

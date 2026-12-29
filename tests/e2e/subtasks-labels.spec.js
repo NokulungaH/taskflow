@@ -77,6 +77,26 @@ test('renames and deletes labels from the label manager', async ({ page }) => {
   await expect(page.locator('#filter-label option')).toHaveText(['Any', 'UI design', 'Content', 'Dev', 'Admin']);
 });
 
+test('labels cannot be renamed to a name that is taken or blank', async ({ page }) => {
+  await openMenuItem(page, 'Manage labels');
+  const dialog = page.getByRole('dialog', { name: 'Manage labels' });
+  const bug = dialog.getByLabel('Name for label Bug');
+  const save = dialog.getByRole('button', { name: 'Save labels' });
+
+  await bug.fill('design');
+  await save.click();
+  await expect(dialog).toBeVisible();
+  expect(await bug.evaluate((el) => el.validationMessage)).toBe('Another label already has this name.');
+  await bug.fill('   ');
+  await save.click();
+  expect(await bug.evaluate((el) => el.validationMessage)).toBe('Give this label a name.');
+
+  await bug.fill('Defect');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#filter-label option')).toHaveText(['Any', 'Design', 'Defect', 'Content', 'Dev', 'Admin']);
+});
+
 test('search also matches subtasks and label names', async ({ page }) => {
   const search = page.getByRole('searchbox', { name: 'Search tasks' });
   await search.fill('trap focus inside');

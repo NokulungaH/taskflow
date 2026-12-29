@@ -43,6 +43,16 @@ test('Delete removes the focused card', async ({ page }) => {
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toBeVisible();
 });
 
+test('focus stays on the board after deleting cards', async ({ page }) => {
+  await cardByTitle(page, 'Collect client logos').focus();
+  await page.keyboard.press('Delete');
+  await expect(cardByTitle(page, 'Set up analytics')).toBeFocused(); // next card
+  await page.keyboard.press('Delete');
+  await expect(cardByTitle(page, 'Write homepage copy')).toBeFocused(); // no next card: previous one
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('button', { name: 'Add task to To do' })).toBeFocused(); // empty column
+});
+
 test('every card can be reached with Tab', async ({ page }) => {
   await page.getByRole('button', { name: 'Add task to To do' }).focus();
   await page.keyboard.press('Tab');

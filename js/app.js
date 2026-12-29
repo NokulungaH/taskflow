@@ -4,11 +4,12 @@
 
   const {
     STATUSES, PRIORITIES, COLORS, LABEL_COLORS, LIMITS,
-    uid, toDateStr, dueInfo, normalize, placeTask, columnOf, matchesFilters,
+    uid, toDateStr, isDateStr, dueInfo, normalize, placeTask, columnOf, matchesFilters,
     projectStats, subtaskProgress, sampleData,
   } = window.TaskFlowCore;
 
   const STORAGE_KEY = 'taskflow:v1';
+  const UNREADABLE_KEY = 'taskflow:unreadable';
   const THEME_KEY = 'taskflow:theme';
   const AVATAR_COLORS = ['#5b4cdb', '#0b7275', '#c2410c', '#be185d', '#2f7d32', '#1d4ed8', '#6d28d9', '#a16207'];
 
@@ -25,11 +26,19 @@
   }
 
   /* ---------- State and storage ---------- */
+  let unreadable = null; // saved text that couldn't be opened as a board
+  let keepStored = false; // true if that text couldn't be copied, so it must not be overwritten on load
   function loadState() {
-    try {
-      const saved = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY)));
-      if (saved) return saved;
-    } catch { /* corrupt or blocked storage: fall back to the sample board */ }
+    let raw = null;
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch { /* blocked storage: use the sample board */ }
+    if (raw !== null) {
+      try {
+        const saved = normalize(JSON.parse(raw));
+        if (saved) return saved;
+      } catch { /* not valid JSON: handled below */ }
+      unreadable = raw;
+      try { localStorage.setItem(UNREADABLE_KEY, raw); } catch { keepStored = true; }
+    }
     return sampleData(today());
   }
 
@@ -241,7 +250,7 @@
   /* ---------- Toast ---------- */
   const toastEl = $('#toast');
   let toastTimer;
-  function toast(message, action) {
+  function toast(message, action, { sticky = false } = {}) {
     clearTimeout(toastTimer);
     toastEl.replaceChildren(make('span', '', message));
     if (action) {
@@ -251,7 +260,7 @@
       toastEl.append(b);
     }
     requestAnimationFrame(() => toastEl.classList.add('is-visible'));
-    toastTimer = setTimeout(hideToast, action ? 7000 : 3500);
+    if (!sticky) toastTimer = setTimeout(hideToast, action ? 7000 : 3500);
   }
   function hideToast() {
     toastEl.classList.remove('is-visible');
@@ -282,6 +291,7 @@
   let returnFocusId = null;
   let draftSubtasks = [];
   let draftLabels = new Set();
+  let openedWith = null; // the editor's values when it opened, to tell what the user changed
   taskForm.elements.status.replaceChildren(...STATUSES.map((s) => new Option(s.name, s.id)));
 
   function renderLabelOptions() {
@@ -358,6 +368,20 @@
   $('#label-add').addEventListener('click', addLabel);
   labelInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLabel(); } });
 
+  function readTaskForm() {
+    const f = taskForm.elements;
+    return {
+      title: f.title.value.trim().slice(0, LIMITS.title),
+      description: f.description.value.trim().slice(0, LIMITS.description),
+      priority: Object.hasOwn(PRIORITIES, f.priority.value) ? f.priority.value : 'medium',
+      assignee: f.assignee.value.trim().slice(0, LIMITS.assignee),
+      due: isDateStr(f.due.value) ? f.due.value : null,
+      labels: [...draftLabels],
+      subtasks: draftSubtasks.map((s) => ({ ...s })),
+      status: f.status.value,
+    };
+  }
+
   function openTask(id, status = 'todo') {
     const t = id ? taskById(id) : null;
     editingId = t ? t.id : null;
@@ -377,6 +401,7 @@
     $('#task-delete').hidden = !t;
     renderLabelOptions();
     renderSubtasks();
+    openedWith = readTaskForm();
     taskDialog.showModal();
     f.title.focus();
   }
@@ -386,21 +411,18 @@
     const title = f.title.value.trim();
     if (!title) { e.preventDefault(); f.title.value = ''; f.title.reportValidity(); return; }
     if (subtaskInput.value.trim()) addSubtask(); // don't lose a typed-but-not-added subtask
-    const fields = {
-      title: title.slice(0, LIMITS.title),
-      description: f.description.value.trim().slice(0, LIMITS.description),
-      priority: Object.hasOwn(PRIORITIES, f.priority.value) ? f.priority.value : 'medium',
-      assignee: f.assignee.value.trim().slice(0, LIMITS.assignee),
-      due: /^\d{4}-\d{2}-\d{2}$/.test(f.due.value) ? f.due.value : null,
-      labels: [...draftLabels].filter(labelById),
-      subtasks: draftSubtasks.map((s) => ({ ...s })),
-    };
-    const status = f.status.value;
+    const { status, ...fields } = readTaskForm();
+    fields.labels = fields.labels.filter(labelById);
+    let message = 'Task added';
     let task = editingId && taskById(editingId);
     if (task) {
-      Object.assign(task, fields);
-      if (task.status !== status) move(task, status, null);
+      // Save only what was changed here, so edits made in another tab since the editor opened are kept.
+      const changed = Object.keys(fields).filter((k) => JSON.stringify(fields[k]) !== JSON.stringify(openedWith[k]));
+      changed.forEach((k) => { task[k] = fields[k]; });
+      if (status !== openedWith.status && task.status !== status) move(task, status, null);
+      message = 'Task updated';
     } else {
+      if (editingId) message = 'This task was deleted in another tab, so it was saved as a new one';
       task = { id: uid(), projectId: state.activeProjectId, ...fields, status, order: 0, createdAt: Date.now() };
       state.tasks.push(task);
       move(task, status, null);
@@ -408,7 +430,7 @@
     returnFocusId = task.id;
     save();
     render();
-    toast(editingId ? 'Task updated' : 'Task added');
+    toast(message);
   });
 
   taskDialog.addEventListener('close', () => {
@@ -424,10 +446,15 @@
   });
 
   function deleteTask(task) {
+    // Focus moves to the next card, then the previous one, then the column's Add button.
+    const card = $(`.card[data-id="${CSS.escape(task.id)}"]`);
+    const neighbour = [card?.nextElementSibling, card?.previousElementSibling].find((el) => el?.classList.contains('card'))?.dataset.id;
     const index = state.tasks.indexOf(task);
     state.tasks.splice(index, 1);
     save();
     render();
+    if (neighbour) focusCard(neighbour);
+    else $(`.add-task[data-status="${task.status}"]`)?.focus();
     toast(`Deleted "${task.title}"`, {
       label: 'Undo',
       run: () => {
@@ -512,6 +539,7 @@
       del.addEventListener('click', () => {
         removedLabels.add(l.id);
         li.remove();
+        clearLabelErrors();
         $('#label-rows input')?.focus();
       });
       li.append(dot, input, make('span', 'label-uses', plural(used, 'task')), del);
@@ -520,8 +548,27 @@
     labelsDialog.showModal();
   }
 
-  labelsForm.addEventListener('submit', () => {
-    $$('.label-row', labelsForm).forEach((row) => {
+  // An error set on one row can be fixed by editing or deleting another, so clear them all.
+  const clearLabelErrors = () => $$('.label-row input', labelsForm).forEach((input) => input.setCustomValidity(''));
+  labelsForm.addEventListener('input', clearLabelErrors);
+
+  labelsForm.addEventListener('submit', (e) => {
+    const rows = $$('.label-row', labelsForm);
+    const isRenamed = (row) => $('input', row).value.trim() !== labelById(row.dataset.id)?.name;
+    const used = new Set();
+    // Check unchanged names first, so a clash is reported on the label that was renamed.
+    for (const row of [...rows].sort((x, y) => isRenamed(x) - isRenamed(y))) {
+      const input = $('input', row);
+      const name = input.value.trim().toLowerCase();
+      if (!name || used.has(name)) {
+        e.preventDefault();
+        input.setCustomValidity(name ? 'Another label already has this name.' : 'Give this label a name.');
+        input.reportValidity();
+        return;
+      }
+      used.add(name);
+    }
+    rows.forEach((row) => {
       const label = labelById(row.dataset.id);
       const name = $('input', row).value.trim().slice(0, LIMITS.label);
       if (label && name) label.name = name;
@@ -572,15 +619,19 @@
     }
   });
 
-  function exportData() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  function downloadFile(text, filename, type) {
+    const blob = new Blob([text], { type });
     const a = make('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `taskflow-backup-${today()}.json`;
+    a.download = filename;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function exportData() {
+    downloadFile(JSON.stringify(state, null, 2), `taskflow-backup-${today()}.json`, 'application/json');
     toast('Backup downloaded');
   }
 
@@ -825,5 +876,11 @@
 
   $('#year').textContent = new Date().getFullYear();
   render();
-  save();
+  if (!keepStored) save();
+  if (unreadable !== null) {
+    toast("Your saved board couldn't be read, so this is the sample board. You can download the old data.", {
+      label: 'Download',
+      run: () => downloadFile(unreadable, `taskflow-unreadable-${today()}.txt`, 'text/plain'),
+    }, { sticky: true });
+  }
 })();
